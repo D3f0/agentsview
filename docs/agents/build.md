@@ -133,3 +133,120 @@ version in `tools/go.mod`. That config must match the kit golangci plugin in
   the lockfile URL.
 - To update kit-ui, change the commit hash in `frontend/package.json` and run
   `npm install`.
+
+## Bob fork prerelease artifacts
+
+The fork's `bob-macos-release.yml` workflow builds macOS, Linux and Windows on
+ARM64 and AMD64 in one dispatch. All six builds can run concurrently. The
+publish job runs only after every build succeeds, verifies all 24 files, uploads
+to a new draft and checks remote hashes before publishing a prerelease. It never
+replaces a tag or asset. Do not use upstream's release workflow, publish to
+PyPI, ship desktop installers or create the release manually.
+
+The new contract is `v0.49.1-bob.2.1`, package `0.49.1+bob.2.1`, API 34 and data
+version 198. Source ancestry must include upstream v0.49.1 commit
+`71c41346a11463b840633220b7c9de82db81f335`. Dispatch requires the exact source
+SHA; there is no default commit. Automation is checked out at the dispatch
+commit, which must include the tagged source in its ancestry. The source
+checkout stays on the immutable lightweight tag. Both checkouts disable
+persisted credentials. Build manifests record both source and workflow SHAs, and
+all six platforms must identify the same workflow commit.
+
+1. Finish source review and verification in an isolated checkout. Prepare
+   pricing and embedded assets, then run the relevant contract checks:
+
+   ```bash
+   npm ci --prefix frontend
+   make pricing-snapshot ensure-embed-dir
+   CGO_ENABLED=1 go test -tags fts5 ./internal/parser ./internal/config ./internal/db ./internal/sync -run Bob -count=1
+   CGO_ENABLED=1 go test -tags fts5 ./internal/parser -run TestParsedOutputMatchesDataVersion -count=1
+   python -m pytest scripts/bob_release_test.py
+   make actions-lock-check-local
+   ```
+
+1. Record the final source commit as `SOURCE_SHA`. Push only the new release
+   branch and a new lightweight tag identifying that exact commit. Never move an
+   existing tag, force-push, change upstream `main` or select artifacts from
+   another source. GitHub must already have the workflow registered on the fork
+   to accept a dispatch; do not modify the default branch as part of this
+   release.
+
+1. Dispatch the registered workflow from the release branch, not from a stale
+   automation revision:
+
+   ```bash
+   gh workflow run bob-macos-release.yml --repo D3f0/agentsview \
+     --ref release/v0.49.1-bob.2.1 \
+     -f release_tag=v0.49.1-bob.2.1 -f source_sha="$SOURCE_SHA"
+   ```
+
+   Observe the resulting run with
+   `gh run watch "$RUN_ID" --exit-status --repo D3f0/agentsview`. Only the
+   successful six-platform run can publish. A failed upload leaves an
+   unpublished draft. Investigate it without overwriting assets or bypassing the
+   script's publication gate. A new dispatch refuses an existing release,
+   including a draft. Record the selected run's `headSha` as `WORKFLOW_SHA`.
+
+1. Download the published assets to a new scratch directory and independently
+   verify the complete inventory:
+
+   ```bash
+   mkdir artifacts
+   gh release download v0.49.1-bob.2.1 --repo D3f0/agentsview --dir artifacts
+   python scripts/bob_release.py verify-all --tag v0.49.1-bob.2.1 \
+     --source "$SOURCE_SHA" --workflow "$WORKFLOW_SHA" --directory artifacts
+   ```
+
+   The expected workflow SHA prevents accepting a different successful build.
+   The workflow checks the source/workflow ancestry in Git; the offline artifact
+   verifier checks that all manifests identify those selected commits.
+
+Each platform has a native archive, wheel, `BUILD` JSON and `SHA256SUMS`. Darwin
+ARM64 retains `BUILD.json` and `SHA256SUMS`; the other platforms use
+`BUILD-OS-ARCH.json` and `SHA256SUMS-OS-ARCH`. Native build jobs install the
+wheel and run both packaged binaries with scratch archives on loopback. The
+runtime gate checks the full version, source, API and data contract. The
+artifact gate checks wheel version and platform metadata, binary equality with
+the native archive and the recorded digest. Both binaries smoke-check PostgreSQL
+and ClickHouse replica CLI commands; this does not replace backend database
+integration tests. Bob parser/config/db/sync regressions and the parsed-output
+data-version gate run before artifacts are uploaded.
+
+The wheel launcher is checked with `--version`. Server smoke checks execute the
+installed wheel's native binary directly, so the harness waits for the process
+holding the scratch archive lock before removing that archive.
+
+macOS binaries must target 13.0, match the native CPU and pass ad-hoc signing
+verification; wheels use `macosx_13_0`. Linux uses digest-pinned manylinux 2.28
+containers and verifies the highest required GLIBC symbol is at most 2.28.
+Windows AMD64 uses checksummed UCRT GCC 15; ARM64 uses checksummed native
+llvm-mingw. Do not substitute compilers or newer platform baselines. Go follows
+the source `go.mod`; Node is pinned by the workflow. Builds use the Makefile's
+release targets, omit the telemetry ingest key and use `DISTRIBUTION=d3f0`.
+
+Release notes include the exact source, all six `uvx --from` wheel URLs, Bob 1.x
+CLI/IDE and Bob 2.x SQLite compatibility, and the archive-copy upgrade limit.
+Keep the original backup untouched. Upstream data version 197 upgrades to 198.
+Scope 198 reparses Bob, Antigravity, Antigravity CLI and DeepSeek Harness to
+repair historical fork data-version collisions; upstream scopes 168/169 and 186
+remain unchanged. Older binaries cannot open the upgraded archive. PostgreSQL
+and ClickHouse remain supported; DuckDB was removed upstream.
+
+The script can verify or mirror legacy `v0.47.0-bob.2.2` artifacts with original
+source `8823ce27240abacf3ddac4214db70a266941f82e`, API 15 and data version 169.
+This is an immutable historical contract, not a metadata downgrade. Do not
+rebuild that release with the new workflow. Mirroring requires all six verified
+platforms and an already existing exact-source tag at the destination:
+
+```bash
+python scripts/bob_release.py mirror --tag "$TAG" --source "$SOURCE_SHA" \
+  --directory artifacts --source-repo D3f0/agentsview \
+  --target-repo "$TARGET_REPO"
+```
+
+Mirroring supports a separate GitHub or Enterprise repository, rewrites only
+release-download URLs and resumes only an identical unpublished draft. It
+verifies remote digests, downloading bytes when digests are unavailable, and
+refuses mismatched metadata, extra assets or overwrites. It never pushes
+branches or creates tags. New release publication always requires all six
+platforms; `append` is reserved for the historical contract.

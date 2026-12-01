@@ -76,7 +76,7 @@ describe("session search scope", () => {
     expect(result.allowsBlock(answer, "text")).toBe(true);
   });
 
-  it("keeps hidden thinking out of search for a linked visible tool group", () => {
+  it("reveals linked thinking without revealing sibling assistant tool cards", () => {
     const tool = (ordinal: number) =>
       message(ordinal, "[Thinking]\nprivate thought\n[/Thinking]", {
         has_thinking: true,
@@ -87,10 +87,12 @@ describe("session search scope", () => {
     const other = tool(2);
     const result = scope([linked, other], { ...filtered(["tool"]), revealOrdinal: 1 });
     expect(result.items.map((item) => [item.kind, item.ordinals])).toEqual([
-      ["tool-group", [1, 2]],
+      ["message", [1]],
+      ["message", [2]],
     ]);
     expect(result.allowsBlock(linked, "tool-input")).toBe(true);
-    expect(result.allowsBlock(linked, "thinking")).toBe(false);
+    expect(result.allowsBlock(linked, "thinking")).toBe(true);
+    expect(result.allowsBlock(other, "thinking")).toBe(false);
   });
 
   it("reveals a hidden linked message without displacing a focused answer", () => {
