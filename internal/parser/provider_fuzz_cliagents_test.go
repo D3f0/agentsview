@@ -82,6 +82,14 @@ func init() {
 		},
 	})
 	registerProviderFuzzTarget(providerFuzzTarget{
+		agent: AgentBob,
+		path:  "tmp/demo/chats/session-snapshot-a.json",
+		seeds: []providerFuzzSeed{
+			{file: "data-version-corpus/bob/tmp/demo/chats/session-snapshot-a.json", want: "Inspect fixture.txt"},
+			{file: "data-version-corpus/bob/tmp/demo/chats/session-snapshot-b.json", want: "Inspect fixture.txt"},
+		},
+	})
+	registerProviderFuzzTarget(providerFuzzTarget{
 		agent: AgentGrok,
 		path:  "%2Fhome%2Fuser%2Fcode%2Fapp/019f6000-0000-7000-8000-000000000001/chat_history.jsonl",
 		companions: map[string]string{
@@ -197,6 +205,8 @@ func FuzzProviderJunie(f *testing.F) { fuzzProvider(f, AgentJunie) }
 func FuzzProviderZencoder(f *testing.F) { fuzzProvider(f, AgentZencoder) }
 
 func FuzzProviderGptme(f *testing.F) { fuzzProvider(f, AgentGptme) }
+
+func FuzzProviderBob(f *testing.F) { fuzzProvider(f, AgentBob) }
 
 func FuzzProviderGrok(f *testing.F) { fuzzProvider(f, AgentGrok) }
 

@@ -807,9 +807,11 @@ CREATE INDEX IF NOT EXISTS idx_provider_freshness_updated_at
 // (227: verify checkout roots recorded through symlinks.)
 // (228: add an Edit call per file a Codex code-mode script patches; reparse
 // the Codex parser's providers in place.)
+// (229: reparse Bob sources without changing their identities, and repair
+// Antigravity and DeepSeek Harness rows affected by older Bob fork versions.)
 const (
 	codexUsageClassificationDataVersion = 204
-	dataVersion                         = 228
+	dataVersion                         = 229
 )
 
 const archiveOnlyVersionBase = 1 << 20
