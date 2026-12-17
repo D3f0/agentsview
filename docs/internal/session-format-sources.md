@@ -7556,6 +7556,33 @@ schemas keep their existing ordering behavior.
   defers parsing and makes discovery nonauthoritative until the rewrite
   completes.
 
+## Bob (`bob`)
+
+- **Format:** Bob 1 CLI writes chat snapshots as JSON under
+  `.bob/tmp/**/chats/`. Bob 1 IDE writes API and UI transcript companions
+  under `tasks/<task-id>/`, with optional `task_metadata.json`. Bob 2 CLI
+  stores tasks in SQLite at `.bob/db/bob.db` with schema 18 and task
+  `directory`, `env` and `costs` columns, plus serialized assistant
+  `reasoning` and message `_meta.spend`.
+- **Evidence:** `no-public-source`.
+- **Upstream:** The shipped `@ibm/bob` 2.1.0 bundle (`dist/bob.js`, SHA-256
+  `aacb0eb6541cf9a79a778d39a884cf2e8aca34d379c1bc223a9f8a802f10f2d2`) is
+  direct producer evidence for the SQLite schema; no public schema is cited
+  for the legacy formats. The legacy shapes come from the
+  [previous Bob parser](https://github.com/D3f0/agentsview/tree/212ec1e59948b44226aedb670f71d7753e8f7978/internal/parser)
+  and its recorded fixtures, not an independently verified producer schema.
+  Both were checked 2026-12-17; the fork's
+  [Bob session format](bob-session-format.md) note records the details.
+- **Usage and cost:** CLI JSON messages report token categories. IDE UI
+  records supply tool and request data alongside the API transcript. SQLite
+  task `costs` take precedence over calculated message costs when reported.
+- **Agentsview:** `internal/parser/bob.go`, `bob_legacy.go` and `bob_ide.go`.
+  Discovery defaults to `~/.bob`, honors `BOB_DIR` and `[agents.bob] dirs`,
+  and opens producer databases read-only. JSON snapshot filenames remain
+  session identities even when snapshots share a native task ID. On this
+  fork, data version 229 refreshes Bob history and retains sessions whose
+  source is missing.
+
 [evener-source-1]: https://github.com/prime-radiant-inc/evener/blob/da7c06396c9848abfae362dcffce3861a6a0c95a/agent/transcript/transcript.go
 [evener-source-2]: https://github.com/prime-radiant-inc/evener/blob/da7c06396c9848abfae362dcffce3861a6a0c95a/agent/schema/turn.go
 [evener-source-3]: https://github.com/prime-radiant-inc/evener/blob/da7c06396c9848abfae362dcffce3861a6a0c95a/llm/types.go
