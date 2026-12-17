@@ -138,7 +138,9 @@ AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES=1 make docs-check
 
 Without `AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES=1`, hydration force-fetches
 `origin/docs-assets` and `origin/docs-generated-assets` to avoid stale local
-asset refs.
+asset refs. A fork's `origin` does not carry the orphan asset branches, so a
+failed origin fetch falls back to the canonical repository; set
+`AGENTSVIEW_DOCS_ASSETS_FALLBACK_REMOTE` to override that remote.
 
 ## Updating Generated Screenshots
 

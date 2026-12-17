@@ -84,6 +84,108 @@ func TestHydrateAssetsForceFetchesRemoteAssetBranches(t *testing.T) {
 	))
 }
 
+func TestHydrateAssetsFallsBackToCanonicalRemote(t *testing.T) {
+	tempDir := t.TempDir()
+	forkOrigin := filepath.Join(tempDir, "fork-origin")
+	canonicalRepo := filepath.Join(tempDir, "canonical")
+	localRepo := filepath.Join(tempDir, "local")
+	require.NoError(t, os.MkdirAll(localRepo, 0o755))
+
+	// A fork's origin carries no orphan asset branches.
+	git(t, tempDir, "init", "--bare", forkOrigin)
+	git(t, tempDir, "init", "--bare", canonicalRepo)
+
+	git(t, localRepo, "init")
+	git(t, localRepo, "remote", "add", "origin", forkOrigin)
+
+	staticDir := filepath.Join(tempDir, "static")
+	writeStaticAssets(t, staticDir, "canonical static")
+	staticCommit := commitBareAssetTree(
+		t, canonicalRepo, staticDir, "canonical static assets",
+	)
+	updateBareBranch(t, canonicalRepo, "docs-assets", staticCommit)
+
+	generatedDir := filepath.Join(tempDir, "generated")
+	writeGeneratedAssets(t, generatedDir, "canonical generated")
+	generatedCommit := commitBareAssetTree(
+		t, canonicalRepo, generatedDir, "canonical generated assets",
+	)
+	updateBareBranch(t, canonicalRepo, "docs-generated-assets", generatedCommit)
+
+	docsAssetsDir := filepath.Join(localRepo, "docs", "assets")
+	require.NoError(t, os.MkdirAll(docsAssetsDir, 0o755))
+	script, err := os.ReadFile(filepath.Join("..", "docs", "assets", "hydrate-assets.sh"))
+	require.NoError(t, err)
+	scriptPath := filepath.Join(docsAssetsDir, "hydrate-assets.sh")
+	require.NoError(t, os.WriteFile(scriptPath, script, 0o755))
+	installScript(t, localRepo, filepath.Join("docs", "screenshots", "expected-assets.txt"))
+
+	// DOWNLOAD_RETRY would add retry backoff to the expected origin failure.
+	env := append(
+		envWithout(
+			"DOWNLOAD_RETRY",
+			"AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES",
+			"AGENTSVIEW_DOCS_ASSETS_BRANCH",
+			"AGENTSVIEW_DOCS_GENERATED_ASSETS_BRANCH",
+		),
+		"AGENTSVIEW_DOCS_ASSETS_FALLBACK_REMOTE="+canonicalRepo,
+	)
+	output, err := runBash(t, localRepo, env, scriptPath)
+	require.NoError(t, err, string(output))
+
+	logo, err := os.ReadFile(
+		filepath.Join(localRepo, "docs", "assets", "static", "og-image.png"),
+	)
+	require.NoError(t, err)
+	assert.Equal(t, "canonical static", strings.TrimRight(string(logo), "\r\n"))
+
+	screenshot, err := os.ReadFile(filepath.Join(
+		localRepo, "docs", "assets", "generated", "screenshots", "dashboard.png",
+	))
+	require.NoError(t, err)
+	assert.Equal(t, "canonical generated", strings.TrimRight(
+		string(screenshot), "\r\n",
+	))
+}
+
+func TestHydrateAssetsReportsBothRemotesWhenBranchesAreMissing(t *testing.T) {
+	tempDir := t.TempDir()
+	forkOrigin := filepath.Join(tempDir, "fork-origin")
+	emptyFallback := filepath.Join(tempDir, "empty-fallback")
+	localRepo := filepath.Join(tempDir, "local")
+	require.NoError(t, os.MkdirAll(localRepo, 0o755))
+
+	git(t, tempDir, "init", "--bare", forkOrigin)
+	git(t, tempDir, "init", "--bare", emptyFallback)
+
+	git(t, localRepo, "init")
+	git(t, localRepo, "remote", "add", "origin", forkOrigin)
+
+	docsAssetsDir := filepath.Join(localRepo, "docs", "assets")
+	require.NoError(t, os.MkdirAll(docsAssetsDir, 0o755))
+	script, err := os.ReadFile(filepath.Join("..", "docs", "assets", "hydrate-assets.sh"))
+	require.NoError(t, err)
+	scriptPath := filepath.Join(docsAssetsDir, "hydrate-assets.sh")
+	require.NoError(t, os.WriteFile(scriptPath, script, 0o755))
+	installScript(t, localRepo, filepath.Join("docs", "screenshots", "expected-assets.txt"))
+
+	env := append(
+		envWithout(
+			"DOWNLOAD_RETRY",
+			"AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES",
+			"AGENTSVIEW_DOCS_ASSETS_BRANCH",
+			"AGENTSVIEW_DOCS_GENERATED_ASSETS_BRANCH",
+		),
+		"AGENTSVIEW_DOCS_ASSETS_FALLBACK_REMOTE="+emptyFallback,
+	)
+	output, err := runBash(t, localRepo, env, scriptPath)
+
+	require.Error(t, err, string(output))
+	assert.Contains(t, string(output), "docs assets not hydrated")
+	assert.Contains(t, string(output), emptyFallback,
+		"the failure names the fallback remote that was also tried")
+}
+
 func TestAssetPublishersRejectUnexpectedFiles(t *testing.T) {
 	cases := []struct {
 		name      string
