@@ -66,10 +66,9 @@ func bobLegacyMessageProjection(entry bobMessageJSON) (string, string, string) {
 		additional = append(additional, strings.TrimSpace(subject+"\n"+description))
 		if thinking == "" {
 			trimmed := strings.TrimSpace(dialogue)
-			if strings.HasPrefix(trimmed, "**"+subject+"**") {
-				rest := strings.TrimSpace(strings.TrimPrefix(trimmed, "**"+subject+"**"))
-				if strings.HasPrefix(rest, description) {
-					dialogue = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(rest, description)), "</thinking>"))
+			if rest, ok := strings.CutPrefix(trimmed, "**"+subject+"**"); ok {
+				if answer, ok := strings.CutPrefix(strings.TrimSpace(rest), description); ok {
+					dialogue = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(answer), "</thinking>"))
 				}
 			}
 		}
@@ -83,7 +82,8 @@ func bobLegacyMessageProjection(entry bobMessageJSON) (string, string, string) {
 		}
 	}
 	for _, answer := range answers {
-		if !strings.Contains(dialogue, answer) && !(thinking != "" && strings.Contains(thinking, answer) && strings.TrimSpace(entry.Content) != "") {
+		alreadyInReasoning := thinking != "" && strings.Contains(thinking, answer) && strings.TrimSpace(entry.Content) != ""
+		if !strings.Contains(dialogue, answer) && !alreadyInReasoning {
 			if dialogue != "" {
 				dialogue += "\n\n"
 			}

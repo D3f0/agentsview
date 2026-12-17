@@ -232,9 +232,9 @@ func TestBobIDESourceIOPreservesCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, _, err := parseBobIDESession(ctx, filepath.Dir(path), "", "local")
-	assert.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
 	_, err = bobIDEFingerprint(ctx, path)
-	assert.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestBobIDEUnmirroredCompletionRetainsUserFacingDialogue(t *testing.T) {

@@ -17,7 +17,7 @@ func TestBobCLISourceIOPreservesCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, _, err := parseBobSession(ctx, path, "local")
-	assert.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestBobSQLiteSourceIOPreservesCancellation(t *testing.T) {
@@ -28,16 +28,18 @@ func TestBobSQLiteSourceIOPreservesCancellation(t *testing.T) {
 	cancel()
 	src := multiSessionSource{Root: root, Path: bobDBVirtualPath(path, "task-1"), Container: path, MemberID: "task-1"}
 	_, err := bobDBParseMember(ctx, src, ParseRequest{})
-	assert.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
 	_, err = bobDBParseContainer(ctx, src, ParseRequest{})
-	assert.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
 	_, err = bobDBFingerprint(ctx, src)
-	assert.ErrorIs(t, err, context.Canceled)
-	err = bobDBDiscoverEach(ctx, root, func(multiSessionMatch) error {
-		t.Error("a canceled discovery must not publish source rows")
+	require.ErrorIs(t, err, context.Canceled)
+	var published []multiSessionMatch
+	err = bobDBDiscoverEach(ctx, root, func(match multiSessionMatch) error {
+		published = append(published, match)
 		return nil
 	})
-	assert.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, published)
 }
 
 func TestBobSQLiteStreamingDiscoveryStopsAtConsumerError(t *testing.T) {
@@ -50,6 +52,6 @@ func TestBobSQLiteStreamingDiscoveryStopsAtConsumerError(t *testing.T) {
 		discovered = append(discovered, match.Path)
 		return stop
 	})
-	assert.ErrorIs(t, err, stop)
+	require.ErrorIs(t, err, stop)
 	assert.Equal(t, []string{bobDBVirtualPath(path, "task-1")}, discovered)
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -419,7 +420,7 @@ func bobDBParseMember(ctx context.Context, src multiSessionSource, req ParseRequ
 	}
 	err = conn.QueryRowContext(ctx, `SELECT id, project_id, `+taskExprs.directory+`, title, `+taskExprs.env+`, COALESCE(costs, ''), created_at, updated_at FROM tasks WHERE id = ?`, src.MemberID).
 		Scan(&task.ID, &task.Project, &task.Directory, &task.Title, &task.Env, &task.Costs, &task.CreatedAt, &task.UpdatedAt)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -529,8 +530,8 @@ func bobDBTaskWorkspace(directory, projectID, rawEnv string) string {
 	if json.Unmarshal([]byte(rawEnv), &env) == nil && env.Workspace != "" {
 		return env.Workspace
 	}
-	if strings.HasPrefix(projectID, "file:") {
-		return strings.TrimPrefix(projectID, "file:")
+	if workspace, ok := strings.CutPrefix(projectID, "file:"); ok {
+		return workspace
 	}
 	return ""
 }
@@ -704,10 +705,12 @@ func (f bobProviderFactory) Definition() AgentDef       { return cloneAgentDef(f
 func (f bobProviderFactory) Capabilities() Capabilities { return bobProviderCapabilities() }
 func (f bobProviderFactory) NewProvider(cfg ProviderConfig) Provider {
 	cfg = cfg.Clone()
+	base := ProviderBase{Def: cloneAgentDef(f.def), Caps: f.Capabilities(), Config: cfg}
 	return &bobProvider{
-		ProviderBase: ProviderBase{Def: cloneAgentDef(f.def), Caps: bobProviderCapabilities(), Config: cfg},
-		jsonSources:  newBobSourceSet(cfg.Roots), dbSources: newBobDBSourceSet(cfg.Roots),
-		ideSources: newBobIDESourceSet(cfg.Roots),
+		ProviderBase: base,
+		jsonSources:  newBobSourceSet(cfg.Roots),
+		dbSources:    newBobDBSourceSet(cfg.Roots),
+		ideSources:   newBobIDESourceSet(cfg.Roots),
 	}
 }
 
@@ -721,6 +724,7 @@ type bobProvider struct {
 func (p *bobProvider) Discover(ctx context.Context) ([]SourceRef, error) {
 	return collectDiscoveredSources(ctx, p.DiscoverEach)
 }
+
 func (p *bobProvider) DiscoverEach(ctx context.Context, yield func(SourceRef) error) error {
 	if err := p.jsonSources.DiscoverEach(ctx, yield); err != nil {
 		return err
@@ -730,6 +734,7 @@ func (p *bobProvider) DiscoverEach(ctx context.Context, yield func(SourceRef) er
 	}
 	return p.ideSources.DiscoverEach(ctx, yield)
 }
+
 func (p *bobProvider) SourceForReconciliation(
 	ctx context.Context, path, project string,
 ) (SourceRef, bool, error) {
@@ -742,6 +747,7 @@ func (p *bobProvider) SourceForReconciliation(
 	}
 	return p.jsonSources.SourceForReconciliation(ctx, path, project)
 }
+
 func (p *bobProvider) WatchPlan(ctx context.Context) (WatchPlan, error) {
 	jsonPlan, err := p.jsonSources.WatchPlan(ctx)
 	if err != nil {
@@ -757,6 +763,7 @@ func (p *bobProvider) WatchPlan(ctx context.Context) (WatchPlan, error) {
 	}
 	return WatchPlan{Roots: append(append(jsonPlan.Roots, dbPlan.Roots...), idePlan.Roots...)}, nil
 }
+
 func (p *bobProvider) SourcesForChangedPath(ctx context.Context, req ChangedPathRequest) ([]SourceRef, error) {
 	if sources, err := p.dbSources.SourcesForChangedPath(ctx, req); err != nil || len(sources) > 0 {
 		return sources, err
@@ -766,6 +773,7 @@ func (p *bobProvider) SourcesForChangedPath(ctx context.Context, req ChangedPath
 	}
 	return p.jsonSources.SourcesForChangedPath(ctx, req)
 }
+
 func (p *bobProvider) FindSource(ctx context.Context, req FindSourceRequest) (SourceRef, bool, error) {
 	req = ProviderFindRequestWithRawSessionID(p.Def, req)
 	if source, ok, err := p.dbSources.FindSource(ctx, req); err != nil || ok {
@@ -776,6 +784,7 @@ func (p *bobProvider) FindSource(ctx context.Context, req FindSourceRequest) (So
 	}
 	return p.jsonSources.FindSource(ctx, req)
 }
+
 func (p *bobProvider) Fingerprint(ctx context.Context, source SourceRef) (SourceFingerprint, error) {
 	if _, ok := source.Opaque.(multiSessionSource); ok {
 		return p.dbSources.Fingerprint(ctx, source)
@@ -785,6 +794,7 @@ func (p *bobProvider) Fingerprint(ctx context.Context, source SourceRef) (Source
 	}
 	return p.jsonSources.Fingerprint(ctx, source)
 }
+
 func (p *bobProvider) Parse(ctx context.Context, req ParseRequest) (ParseOutcome, error) {
 	req.Machine = firstNonEmptyJSONLString(req.Machine, p.Config.Machine)
 	if _, ok := req.Source.Opaque.(multiSessionSource); ok {
@@ -840,5 +850,7 @@ func bobProviderCapabilities() Capabilities {
 	}
 }
 
-var _ Provider = (*bobProvider)(nil)
-var _ ProviderFactory = bobProviderFactory{}
+var (
+	_ Provider        = (*bobProvider)(nil)
+	_ ProviderFactory = bobProviderFactory{}
+)

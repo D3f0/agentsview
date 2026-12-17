@@ -102,8 +102,7 @@ func TestBobProviderMissingSourceReturnsError(t *testing.T) {
 		FingerprintKey: "/missing/session.json",
 		Opaque:         JSONLSource{Path: "/missing/session.json"},
 	}})
-	assert.Error(t, err)
-	assert.ErrorIs(t, err, os.ErrNotExist)
+	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
 // The producer can save two snapshots of one native task. Import and lookup

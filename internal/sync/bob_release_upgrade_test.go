@@ -120,8 +120,10 @@ func testBobReleaseUpgrade(t *testing.T, previousVersion int) {
 		before[id] = stored
 		oldMessages := []db.Message{
 			{SessionID: id, Ordinal: 0, Role: "user", Content: "Read the file", DialogueText: new("Read the file"), Timestamp: "2026-01-01T00:00:01Z", ContentLength: 13},
-			{SessionID: id, Ordinal: 1, Role: "assistant", Content: "**Inspect file**\nRead it.</thinking>", DialogueText: new("**Inspect file**\nRead it.</thinking>"), Timestamp: "2026-01-01T00:00:03Z", ContentLength: len("**Inspect file**\nRead it.</thinking>"), Model: "model-a", HasToolUse: true, ContextTokens: 130, OutputTokens: 20, HasContextTokens: true, HasOutputTokens: true,
-				ToolCalls: []db.ToolCall{{ToolName: "read_file", Category: "Read", ToolUseID: "call-1", InputJSON: `{"file_path":"fixture.txt"}`}}},
+			{
+				SessionID: id, Ordinal: 1, Role: "assistant", Content: "**Inspect file**\nRead it.</thinking>", DialogueText: new("**Inspect file**\nRead it.</thinking>"), Timestamp: "2026-01-01T00:00:03Z", ContentLength: len("**Inspect file**\nRead it.</thinking>"), Model: "model-a", HasToolUse: true, ContextTokens: 130, OutputTokens: 20, HasContextTokens: true, HasOutputTokens: true,
+				ToolCalls: []db.ToolCall{{ToolName: "read_file", Category: "Read", ToolUseID: "call-1", InputJSON: `{"file_path":"fixture.txt"}`}},
+			},
 		}
 		require.NoError(t, database.ReplaceSessionMessages(t.Context(), id, oldMessages))
 		messages, err := database.GetAllMessages(t.Context(), id)

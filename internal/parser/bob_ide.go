@@ -3,6 +3,7 @@ package parser
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -70,8 +71,10 @@ func bobIDEDiscoverEach(ctx context.Context, root string, yield func(singleFileM
 func bobIDEWatchRoots(roots []string) []WatchRoot {
 	out := make([]WatchRoot, 0, len(roots))
 	for _, root := range roots {
-		out = append(out, WatchRoot{Path: bobIDETasksRoot(root), Recursive: true,
-			IncludeGlobs: slices.Clone(bobIDEFiles), DebounceKey: "bob:ide:" + root})
+		out = append(out, WatchRoot{
+			Path: bobIDETasksRoot(root), Recursive: true,
+			IncludeGlobs: slices.Clone(bobIDEFiles), DebounceKey: "bob:ide:" + root,
+		})
 	}
 	return out
 }
@@ -170,7 +173,7 @@ func bobIDEFingerprint(ctx context.Context, path string) (SourceFingerprint, err
 	if !present {
 		return SourceFingerprint{}, &bobIDESourceError{Path: path, Kind: "incomplete", Err: os.ErrNotExist}
 	}
-	fp.Hash = fmt.Sprintf("%x", h.Sum(nil))
+	fp.Hash = hex.EncodeToString(h.Sum(nil))
 	return fp, nil
 }
 
@@ -186,12 +189,14 @@ type bobIDEContentBlock struct {
 	Thinking string `json:"thinking"`
 }
 
-var bobIDEToolOpen = regexp.MustCompile(`<(?:execute_command|read_file|attempt_completion|apply_diff|write_to_file|update_todo_list|search_files|use_mcp_tool|access_mcp_resource|list_files|browser_action|ask_followup_question|new_task|switch_mode|insert_content|use_skill|fetch_github_issue|list_code_definition_names|search_and_replace|codebase_search|fetch_instructions)>`)
-var bobIDEParameter = regexp.MustCompile(`(?s)<([a-z_]+)>(.*?)</([a-z_]+)>`)
-var bobIDEExitedCode = regexp.MustCompile(`(?i)\bexited\s+with\s+code\s+([1-9]\d*)`)
-var bobIDEResultHeader = regexp.MustCompile(`(?m)^\[([a-z_]+)[^\n]*\] Result:[ \t]*`)
-var bobIDEWorkspace = regexp.MustCompile(`(?m)^# Current Workspace Directory \(([^\n]+)\) Files\s*$`)
-var bobIDEEnvironment = regexp.MustCompile(`(?s)<environment_details>.*?</environment_details>`)
+var (
+	bobIDEToolOpen     = regexp.MustCompile(`<(?:execute_command|read_file|attempt_completion|apply_diff|write_to_file|update_todo_list|search_files|use_mcp_tool|access_mcp_resource|list_files|browser_action|ask_followup_question|new_task|switch_mode|insert_content|use_skill|fetch_github_issue|list_code_definition_names|search_and_replace|codebase_search|fetch_instructions)>`)
+	bobIDEParameter    = regexp.MustCompile(`(?s)<([a-z_]+)>(.*?)</([a-z_]+)>`)
+	bobIDEExitedCode   = regexp.MustCompile(`(?i)\bexited\s+with\s+code\s+([1-9]\d*)`)
+	bobIDEResultHeader = regexp.MustCompile(`(?m)^\[([a-z_]+)[^\n]*\] Result:[ \t]*`)
+	bobIDEWorkspace    = regexp.MustCompile(`(?m)^# Current Workspace Directory \(([^\n]+)\) Files\s*$`)
+	bobIDEEnvironment  = regexp.MustCompile(`(?s)<environment_details>.*?</environment_details>`)
+)
 
 // Content keeps the complete producer transcript. DialogueText is a separate
 // source-aware projection: protocol envelopes are not prose, but a completion
@@ -221,8 +226,8 @@ func bobIDEAPIDialogue(role RoleType, text string) string {
 		start, end := offset+loc[0], offset+loc[1]
 		dialogue.WriteString(text[offset:start])
 		name := text[start+1 : end-1]
-		close := "</" + name + ">"
-		n := strings.Index(text[end:], close)
+		closingTag := "</" + name + ">"
+		n := strings.Index(text[end:], closingTag)
 		if n < 0 {
 			dialogue.WriteString(text[start:])
 			break
@@ -237,14 +242,13 @@ func bobIDEAPIDialogue(role RoleType, text string) string {
 		if parameter != "" {
 			body := text[end : end+n]
 			open := "<" + parameter + ">"
-			if begin := strings.Index(body, open); begin >= 0 {
-				value := body[begin+len(open):]
-				if finish := strings.Index(value, "</"+parameter+">"); finish >= 0 {
-					dialogue.WriteString(value[:finish])
+			if _, value, ok := strings.Cut(body, open); ok {
+				if result, _, ok := strings.Cut(value, "</"+parameter+">"); ok {
+					dialogue.WriteString(result)
 				}
 			}
 		}
-		offset = end + n + len(close)
+		offset = end + n + len(closingTag)
 	}
 	return strings.TrimSpace(dialogue.String())
 }
@@ -284,8 +288,8 @@ func bobIDEXMLTools(ctx context.Context, text, taskID string, ordinal int) []Par
 		}
 		start, end := offset+loc[0], offset+loc[1]
 		name := text[start+1 : end-1]
-		close := "</" + name + ">"
-		n := strings.Index(text[end:], close)
+		closingTag := "</" + name + ">"
+		n := strings.Index(text[end:], closingTag)
 		if n < 0 {
 			offset = end
 			continue
@@ -306,15 +310,17 @@ func bobIDEXMLTools(ctx context.Context, text, taskID string, ordinal int) []Par
 		if name == "use_mcp_tool" || name == "access_mcp_resource" {
 			category = "MCP"
 		}
-		call := ParsedToolCall{ToolUseID: fmt.Sprintf("bob:ide:%s:%d:%d", taskID, ordinal, len(calls)),
-			ToolName: name, Category: category, InputJSON: string(encoded)}
+		call := ParsedToolCall{
+			ToolUseID: fmt.Sprintf("bob:ide:%s:%d:%d", taskID, ordinal, len(calls)),
+			ToolName:  name, Category: category, InputJSON: string(encoded),
+		}
 		call.FilePath, _ = input["path"].(string)
 		call.SkillName = inferToolSkillName(ctx, name, call.InputJSON)
 		if name == "use_skill" {
 			call.SkillName, _ = input["name"].(string)
 		}
 		calls = append(calls, call)
-		offset = end + n + len(close)
+		offset = end + n + len(closingTag)
 	}
 	return calls
 }
@@ -345,8 +351,10 @@ func parseBobIDESession(ctx context.Context, taskDir, projectHint, machine strin
 		return nil, nil, &bobIDESourceError{Path: apiPath, Kind: "malformed", Err: errors.New("expected conversation and UI arrays")}
 	}
 	taskID := filepath.Base(taskDir)
-	sess := &ParsedSession{ID: "bob:ide:" + taskID, SourceSessionID: taskID, Agent: AgentBob,
-		SourceVersion: "bob-ide-v1", Project: projectHint, Machine: machine, Entrypoint: "ide"}
+	sess := &ParsedSession{
+		ID: "bob:ide:" + taskID, SourceSessionID: taskID, Agent: AgentBob,
+		SourceVersion: "bob-ide-v1", Project: projectHint, Machine: machine, Entrypoint: "ide",
+	}
 	messages := make([]ParsedMessage, 0, len(api))
 	for i, raw := range api {
 		if err := ctx.Err(); err != nil {
@@ -355,8 +363,10 @@ func parseBobIDESession(ctx context.Context, taskDir, projectHint, machine strin
 		if raw.Role != RoleUser && raw.Role != RoleAssistant && raw.Role != RoleSystem && raw.Role != RoleTool || raw.TS <= 0 || raw.Content == nil {
 			return nil, nil, &bobIDESourceError{Path: apiPath, Kind: "malformed", Err: fmt.Errorf("invalid API message %d", i)}
 		}
-		msg := ParsedMessage{Ordinal: i, Role: raw.Role, Timestamp: time.UnixMilli(raw.TS),
-			SourceType: "api", IsSystem: raw.Role == RoleSystem}
+		msg := ParsedMessage{
+			Ordinal: i, Role: raw.Role, Timestamp: time.UnixMilli(raw.TS),
+			SourceType: "api", IsSystem: raw.Role == RoleSystem,
+		}
 		var parts, thinking, dialogue []string
 		for _, block := range raw.Content {
 			switch block.Type {
@@ -669,15 +679,19 @@ func bobIDEUsage(sess *ParsedSession, raw rooCodeMessage, path string, ordinal i
 	if usage.Input == nil && usage.Output == nil && usage.CacheRead == nil && usage.CacheWrite == nil && usage.Cost == nil {
 		return nil
 	}
-	event := ParsedUsageEvent{SessionID: sess.ID, Source: "api_request",
+	event := ParsedUsageEvent{
+		SessionID: sess.ID, Source: "api_request",
 		OccurredAt: time.UnixMilli(raw.Timestamp).Format(time.RFC3339Nano),
-		DedupKey:   fmt.Sprintf("bob:ide:%s:request:%d", sess.SourceSessionID, ordinal)}
+		DedupKey:   fmt.Sprintf("bob:ide:%s:request:%d", sess.SourceSessionID, ordinal),
+	}
 	for _, field := range []struct {
 		value  *int
 		target *int
 	}{
-		{usage.Input, &event.InputTokens}, {usage.Output, &event.OutputTokens},
-		{usage.CacheRead, &event.CacheReadInputTokens}, {usage.CacheWrite, &event.CacheCreationInputTokens},
+		{usage.Input, &event.InputTokens},
+		{usage.Output, &event.OutputTokens},
+		{usage.CacheRead, &event.CacheReadInputTokens},
+		{usage.CacheWrite, &event.CacheCreationInputTokens},
 	} {
 		if field.value != nil {
 			if *field.value < 0 {
