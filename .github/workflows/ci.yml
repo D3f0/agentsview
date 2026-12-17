@@ -31,7 +31,8 @@ permissions:
 jobs:
   changes:
     if: github.event_name == 'pull_request' || github.event_name == 'push'
-    runs-on: namespace-profile-linux-1cpu
+    # This fork has no Namespace runners; keep the job on GitHub-hosted ones.
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
