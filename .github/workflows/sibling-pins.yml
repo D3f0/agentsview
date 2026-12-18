@@ -31,7 +31,8 @@ permissions:
 jobs:
   sibling-pins:
     name: Sibling pins on main
-    runs-on: namespace-profile-linux-1cpu
+    # This fork has no Namespace runners; keep the job on GitHub-hosted ones.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Check sibling pins
