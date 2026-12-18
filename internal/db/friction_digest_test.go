@@ -542,7 +542,8 @@ func TestFrictionDayBounds(t *testing.T) {
 	for _, tt := range []struct{ zone, date, start, end string }{
 		{"America/Santiago", "2026-09-05", "2026-09-05T04:00:00Z", "2026-09-06T04:00:00Z"},
 		{"America/Santiago", "2026-09-06", "2026-09-06T04:00:00Z", "2026-09-07T03:00:00Z"},
-		{"America/Havana", "2026-11-01", "2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z"},
+		// Cuba skipped the 2026 fall-back (IANA 2026f). Use its observed 2025 transition.
+		{"America/Havana", "2025-11-02", "2025-11-02T04:00:00Z", "2025-11-03T05:00:00Z"},
 		{"Pacific/Apia", "2011-12-30", "2011-12-30T10:00:00Z", "2011-12-30T10:00:00Z"},
 	} {
 		t.Run(tt.zone+"/"+tt.date, func(t *testing.T) {
