@@ -552,6 +552,7 @@ keeps its default directories.
 | Hermes Agent          | `~/.hermes/sessions/` (macOS and Linux), `~/AppData/Local/hermes/sessions/` (Windows)                                                                            | SQLite `state.db`; JSONL / JSON transcripts remain supported                                                                                                 |
 | iFlow                 | `~/.iflow/projects/`                                                                                                                                             | JSONL per session                                                                                                                                             |
 | IcodeMate             | `~/.local/share/icodemate/` and `~/.icodemate/cli/projects/`                                                                                                     | OpenCode-family storage, including per-session usage events                                                                                                   |
+| Infinitary            | (platform-specific, see below)                                                                                                                                   | Pi v3 JSONL, one file per task under `<crewmate-id>/sessions/`, plus the first mate's own turns in `firstmate/sessions/`                                      |
 | Junie                 | `~/.junie/sessions/` (or `$JUNIE_HOME/sessions/`)                                                                                                             | Per-session `events.jsonl` plus sibling `index.jsonl` metadata; CLI `SessionStore` only                                                                     |
 | Kilo                  | `~/.local/share/kilo/`                                                                                                                                           | SQLite DB or `storage/` JSON files                                                                                                                            |
 | Kimi                  | `~/.kimi/sessions/` and `~/.kimi-code/sessions/`                                                                                                                 | JSONL per session                                                                                                                                             |
@@ -1469,6 +1470,12 @@ dirs = [
 
 [agents.opencodereview]
 dirs = ["~/.opencodereview/sessions"]
+
+[agents.infinitary]
+dirs = [
+  "~/Library/Application Support/infinitary/crewmates",
+  "~/Library/Application Support/infinitary/firstmate/sessions",
+]
 ```
 
 Every locally discovered provider uses the same `[agents.<id>]` table with a
@@ -1493,6 +1500,15 @@ variable points directly at a session directory. `PI_DIR` takes precedence over
 `config.toml`. A configured `agents.pi.dirs` array replaces the home-derived
 default; an empty array clears it. With no overrides, Pi uses
 `~/.pi/agent/sessions`.
+
+Infinitary discovers two roots under its application folder: the `crewmates/`
+folder, where each crewmate keeps its task transcripts two levels down in
+`<crewmate-id>/sessions/`, and `firstmate/sessions/` for the first mate's own
+turns. Discovery reads inside the sessions folders only, because a crewmate's
+task scratch folders sit beside them and can hold links to missing files. A
+configured folder that holds both, such as the application folder itself, reads
+the same two layouts below it, and links below any configured folder are not
+followed. `INFINITARY_DIR` or `agents.infinitary.dirs` replace both roots.
 
 ### Alternate Agent Homes
 

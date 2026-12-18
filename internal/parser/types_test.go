@@ -501,6 +501,7 @@ func TestRegistryCompleteness(t *testing.T) {
 		AgentOMP,
 		AgentOMO,
 		AgentStepCode,
+		AgentInfinitary,
 		AgentQwen,
 		AgentCommandCode,
 		AgentDeepSeekTUI,

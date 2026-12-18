@@ -234,6 +234,31 @@ func parsePiLikeSession(
 				}
 				ordinal++
 
+			case "system":
+				// Infinitary stores the crewmate's brief as a producer system
+				// message, and its role contract keeps that row. No other Pi-family
+				// producer writes one, so their output stays as it was.
+				sourceParentUUID := resolveVisibleAncestor(parentID)
+				if agent == AgentInfinitary {
+					if text := piMessageText(line); text != "" {
+						messages = append(messages, ParsedMessage{
+							Ordinal:          ordinal,
+							Role:             RoleSystem,
+							SourceType:       "system",
+							SourceUUID:       entryID,
+							SourceParentUUID: sourceParentUUID,
+							Content:          text,
+							Timestamp:        piTimestamp(line),
+							IsSystem:         true,
+							ContentLength:    len(text),
+						})
+						ordinal++
+					}
+				}
+				if entryID != "" {
+					visibleAncestorByID[entryID] = sourceParentUUID
+				}
+
 			default:
 				if entryID != "" {
 					visibleAncestorByID[entryID] = resolveVisibleAncestor(
@@ -328,6 +353,13 @@ func parsePiLikeSession(
 		sessionID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	}
 
+	// Infinitary records a conversation under its transcript's filename stem,
+	// the ID its own task history keeps. The header UUID ends that stem, so a
+	// raw-UUID lookup still resolves.
+	if agent == AgentInfinitary {
+		sessionID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	}
+
 	// Compute StartedAt and EndedAt from message timestamps.
 	startedAt := headerTimestamp
 	var endedAt time.Time
@@ -409,29 +441,35 @@ func primeParentSessionID(childPath, persistedPath string) string {
 	return strings.TrimSuffix(base, filepath.Ext(base))
 }
 
+// piMessageText returns the text of a message entry, whether its content is a
+// bare string or the array of blocks Pi writes. The system case reads the same
+// shape, so both go through here.
+func piMessageText(line string) string {
+	content := gjson.Get(line, "message.content")
+	if content.Type == gjson.String {
+		return content.Str
+	}
+	if !content.IsArray() {
+		return ""
+	}
+	var parts []string
+	content.ForEach(func(_, block gjson.Result) bool {
+		if block.Get("type").Str == "text" {
+			if t := block.Get("text").Str; t != "" {
+				parts = append(parts, t)
+			}
+		}
+		return true
+	})
+	return strings.Join(parts, "\n")
+}
+
 // parsePiUserMessage parses a message entry with role="user".
 // Returns nil if the entry is malformed.
 func parsePiUserMessage(
 	line string, ordinal int, sourceUUID, sourceParentUUID string,
 ) *ParsedMessage {
-	content := gjson.Get(line, "message.content")
-
-	var text string
-	if content.Type == gjson.String {
-		text = content.Str
-	} else if content.IsArray() {
-		var parts []string
-		content.ForEach(func(_, block gjson.Result) bool {
-			if block.Get("type").Str == "text" {
-				if t := block.Get("text").Str; t != "" {
-					parts = append(parts, t)
-				}
-			}
-			return true
-		})
-		text = strings.Join(parts, "\n")
-	}
-
+	text := piMessageText(line)
 	ts := piTimestamp(line)
 
 	return &ParsedMessage{

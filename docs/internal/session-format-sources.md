@@ -2618,8 +2618,8 @@ schemas keep their existing ordering behavior.
   OMP, OMO, Prime Agent, and StepCode share this parser.
 - **Tool results:** Reverified 2026-12-18 against the pinned session format
   below. A `toolResult` message links to an assistant `toolCall` through
-  `toolCallId`. Agentsview stores paired results as events on the call, not
-  as separate chat messages. An explicit `isError` supplies the event status;
+  `toolCallId`. Agentsview stores paired results as events on the call, not as
+  separate chat messages. An explicit `isError` supplies the event status;
   older results without it have no explicit status. Data version 147 reparses
   readable Pi-family sources in place to recover these events.
 - **Format:** A tree-structured JSONL log with a session header and entries
@@ -2841,6 +2841,53 @@ schemas keep their existing ordering behavior.
   prefix StepCode's resume picker hides, and leaves them unlinked because the
   parent transcript doesn't record the child ID.
 
+## Infinitary (`infinitary`)
+
+- **Format:** Pi v3 JSONL, one transcript per task at
+  `<store>/crewmates/<crewmate-id>/sessions/<timestamp>_<session-id>.jsonl`.
+  The first mate records its own turns in the same format under
+  `<store>/firstmate/sessions/`. Events are `session`, `model_change`,
+  `thinking_level_change`, `message` (system, user, assistant, toolResult) and
+  `compaction`; assistant messages carry the provider, model and a flat usage
+  object (`input`, `output`, `cacheRead`, `cacheWrite`). The producer's own
+  `cost` field is null for its custom providers.
+
+- **Evidence:** `no-public-source`.
+
+- **Upstream:** None public. Infinitary reuses the Pi v3 session format
+  documented under Pi above. The application source packaged with Infinitary
+  0.8.19 was checked 2026-12-17: `src/core/observe/transcript.ts` reads each
+  task transcript as Pi session JSONL, `src/core/pi/piEvents.ts` maps the same
+  event and usage fields, and `src/shared/userDataFolders.ts` names the
+  Electron userData folder `infinitary`, which places the store under
+  `Library/Application Support/` on macOS, `.config/` on Linux and
+  `AppData/Roaming/` on Windows. The transcript file name is the session start
+  time and the session UUID, and that stem is also the conversation ID
+  Infinitary records for the task, so its own task history and Agentsview's
+  archived session stay relatable by that UUID.
+
+- **Usage and cost:** Pi-family usage persists input, output, cache-read and
+  cache-write tokens with a model. Agentsview derives monetary cost from the
+  catalog; custom provider model strings may not resolve there, and token
+  counts stay exact.
+
+- **Agentsview:** Infinitary reuses the Pi-family provider in
+  `internal/parser/pi.go` and `internal/parser/pi_provider.go`; no separate
+  parser is needed. Its registry entry supplies its own default roots (macOS,
+  Linux and Windows `crewmates` folders plus each platform's
+  `firstmate/sessions` root), the `infinitary_dirs` config key, the
+  `INFINITARY_DIR` environment override and the `infinitary:` session-ID
+  prefix, so Infinitary transcripts never merge into Pi's. The stored ID is
+  the transcript's filename stem, which is the conversation ID Infinitary
+  records for the task; the session UUID ends that stem, so a lookup by raw
+  UUID still resolves. Discovery reads two layouts relative to each configured
+  root: a transcript directly inside a sessions root, and a transcript inside
+  a crewmate's `sessions` folder one crewmate below a crewmates root. Staged
+  runbook skills and task scratch files sit elsewhere below those roots and
+  are skipped, links below a root are not followed, and the watcher classifies
+  a changed scratch path as carrying no session data. The producer's `system`
+  messages are stored as system rows; no other Pi-family producer writes them.
+
 ## Qwen Code (`qwen`)
 
 - **Format:** Gemini-derived project chat-record JSONL.
@@ -2935,11 +2982,10 @@ schemas keep their existing ordering behavior.
   job control: they carry no transcript content, they are not surface events,
   and the upstream type notes state that collecting model output from them is
   not required. They are in the known-event inventory and are ignored when a
-  session is rebuilt. Session IDs are arbitrary
-  non-empty strings and are injectively encoded before use as a directory
-  name. A sessions root belongs to one physical encoding; the upstream backend
-  rejects an opposite-suffix artifact rather than providing mixed-root
-  fallback or migration.
+  session is rebuilt. Session IDs are arbitrary non-empty strings and are
+  injectively encoded before use as a directory name. A sessions root belongs
+  to one physical encoding; the upstream backend rejects an opposite-suffix
+  artifact rather than providing mixed-root fallback or migration.
 
 - **Evidence:** `source`.
 

@@ -38,6 +38,7 @@ describe("KNOWN_AGENTS", () => {
       "visualstudio-copilot",
       "pi",
       "stepcode",
+      "infinitary",
       "fx",
       "tau",
       "prime-agent",

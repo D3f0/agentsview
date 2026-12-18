@@ -63,6 +63,39 @@ func (p *piProvider) WatchPlan(ctx context.Context) (WatchPlan, error) {
 	return p.sources.WatchPlan(ctx)
 }
 
+func (p *piProvider) ChangedPathRelevance(
+	ctx context.Context,
+	req ChangedPathRequest,
+) (ChangedPathRelevance, error) {
+	if err := ctx.Err(); err != nil {
+		return ChangedPathUnclassified, err
+	}
+	excluded := false
+	for _, root := range p.sources.roots {
+		if req.WatchRoot != "" && !samePath(root, filepath.Clean(req.WatchRoot)) {
+			continue
+		}
+		if !p.sources.pathAllowedByRoot(root, req.Path) {
+			continue
+		}
+		if p.sources.sourcePathAllowedByDescendPath(root, req.Path) {
+			// A folder a scan would walk says nothing about the file itself: a
+			// JSONL the layout does not read is scratch beside a sessions
+			// folder, and answering unclassified would schedule a full scan
+			// for every write to it.
+			if !strings.HasSuffix(req.Path, ".jsonl") ||
+				p.sources.pathIncluded(root, req.Path) {
+				return ChangedPathUnclassified, nil
+			}
+		}
+		excluded = true
+	}
+	if excluded {
+		return ChangedPathNonData, nil
+	}
+	return ChangedPathUnclassified, nil
+}
+
 func (p *piProvider) SourcesForChangedPath(
 	ctx context.Context,
 	req ChangedPathRequest,
@@ -125,13 +158,13 @@ func (p *piProvider) FindSource(
 			return source, ok, err
 		}
 	}
-	// Native Pi, OMO, and StepCode default filenames are timestamp-prefixed, so
-	// a bare header UUID lookup finds nothing by filename. Fall back to
-	// scanning session headers only after the filename/directory lookup
-	// misses, so files with no header still resolve by their
-	// filename-derived identity.
+	// Native Pi, OMO, StepCode, and Infinitary default filenames are
+	// timestamp-prefixed, so a bare header UUID lookup finds nothing by
+	// filename. Fall back to scanning session headers only after the
+	// filename/directory lookup misses, so files with no header still
+	// resolve by their filename-derived identity.
 	if p.Def.Type == AgentPi || p.Def.Type == AgentOMO ||
-		p.Def.Type == AgentStepCode {
+		p.Def.Type == AgentStepCode || p.Def.Type == AgentInfinitary {
 		return p.sourceForHeaderSessionID(ctx, req.RawSessionID)
 	}
 	return SourceRef{}, false, nil
@@ -315,6 +348,20 @@ func newPiSourceSet(agent AgentType, roots []string) JSONLSourceSet {
 		)
 	}
 
+	// Infinitary writes one transcript per task inside a crewmate's sessions
+	// folder and the first mate's turns inside a sessions root; the scratch and
+	// staging folders beside them hold links, so only those two layouts are read.
+	if agent == AgentInfinitary {
+		return NewJSONLSourceSet(agent, roots,
+			WithRecursive(),
+			WithDescendPath(isInfinitaryDescendPath),
+			WithIncludePath(isInfinitarySourcePath),
+			WithProjectHint(func(root, path string) string { return "" }),
+			WithSessionIDFromPath(piSessionIDFromPath),
+			WithContentHashing(),
+		)
+	}
+
 	// OMP nests subagent transcripts one directory deeper than the main
 	// session (<project>/<session>/<agent>.jsonl), so it cannot use the
 	// strict two-segment DirectoryJSONLSourceSet layout the other pi-family
@@ -369,6 +416,90 @@ func isPiSourcePathAtAnyDepth(root, path string) bool {
 	return true
 }
 
+// infinitaryRootKind names the three folders Infinitary can be configured with.
+// Each reads one layout, so a stray file at a crewmates root and a folder named
+// sessions beside it stay out instead of passing for a transcript.
+type infinitaryRootKind int
+
+const (
+	infinitaryCrewmatesRoot infinitaryRootKind = iota
+	infinitarySessionsRoot
+	infinitaryStoreRoot
+)
+
+func infinitaryRootOf(root string) infinitaryRootKind {
+	switch filepath.Base(filepath.Clean(root)) {
+	case "crewmates":
+		return infinitaryCrewmatesRoot
+	case "sessions":
+		return infinitarySessionsRoot
+	}
+	return infinitaryStoreRoot
+}
+
+// infinitarySegments splits a path below a configured root into its segments.
+// A path outside the root reports none.
+func infinitarySegments(root, path string) (parts []string, ok bool) {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(path))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return []string{}, false
+	}
+	return strings.Split(rel, string(filepath.Separator)), true
+}
+
+// isInfinitarySourcePath accepts the two transcript layouts Infinitary writes,
+// read against the root that holds them: <crewmate>/sessions/<transcript> under
+// a crewmates root, <transcript> under a sessions root, and both of those under
+// the application folder, below its crewmates and firstmate folders. Staged
+// runbook skills and scratch files sit elsewhere below those roots. A transcript
+// behind a linked folder is refused by the source set, as the walk refuses it.
+func isInfinitarySourcePath(root, path string) bool {
+	if !strings.HasSuffix(path, ".jsonl") {
+		return false
+	}
+	parts, ok := infinitarySegments(root, path)
+	if !ok {
+		return false
+	}
+	dir := parts[:len(parts)-1]
+	switch infinitaryRootOf(root) {
+	case infinitaryCrewmatesRoot:
+		return len(dir) == 2 && dir[1] == "sessions"
+	case infinitarySessionsRoot:
+		return len(dir) == 0
+	case infinitaryStoreRoot:
+		return len(dir) == 2 && dir[0] == "firstmate" && dir[1] == "sessions" ||
+			len(dir) == 3 && dir[0] == "crewmates" && dir[2] == "sessions"
+	}
+	return false
+}
+
+// isInfinitaryDescendPath keeps the walk on the folders that hold transcripts:
+// a crewmate folder and its sessions folder, or the two roots below the
+// application folder. Deeper lies scratch and staging.
+func isInfinitaryDescendPath(root, path string) bool {
+	parts, ok := infinitarySegments(root, path)
+	if !ok {
+		return false
+	}
+	switch infinitaryRootOf(root) {
+	case infinitaryCrewmatesRoot:
+		return len(parts) <= 1 || len(parts) == 2 && parts[1] == "sessions"
+	case infinitarySessionsRoot:
+		return false
+	case infinitaryStoreRoot:
+		switch {
+		case len(parts) == 1:
+			return parts[0] == "crewmates" || parts[0] == "firstmate"
+		case len(parts) == 2:
+			return parts[0] == "crewmates" || parts[1] == "sessions"
+		case len(parts) == 3:
+			return parts[0] == "crewmates" && parts[2] == "sessions"
+		}
+	}
+	return false
+}
+
 // isOMPSourcePath accepts OMP transcripts at the main-session depth
 // (<project>/<session>.jsonl) and at any deeper subagent depth
 // (<project>/<session>/<agent>.jsonl and further nesting). Non-.jsonl
@@ -416,6 +547,9 @@ func piProviderCapabilities(agent AgentType) Capabilities {
 		},
 	}
 	caps.Source.StreamingDiscovery = CapabilitySupported
+	if agent == AgentInfinitary {
+		caps.Source.ChangedPathRelevance = CapabilitySupported
+	}
 	if agent == AgentPrimeAgent {
 		caps.Source.ForceReplaceOnParse = CapabilitySupported
 	}
