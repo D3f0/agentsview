@@ -612,8 +612,10 @@ func TestFreebuffDesktopRawCaptureAcceptsDatabaseFileRoot(t *testing.T) {
 	plans := resolveFreebuffDesktopRawPlans(t, provider)
 	require.Contains(t, plans, FreebuffDesktopDBName)
 	plan := plans[FreebuffDesktopDBName]
-	assert.Equal(t, store.projectDir, plan.ConfiguredRoot)
-	assert.Equal(t, store.projectDir, plan.CaptureRoot)
+	// Validation resolves plan roots, so compare the resolved project dir.
+	wantProjectDir := canonicalRawCaptureTestPath(t, store.projectDir)
+	assert.Equal(t, wantProjectDir, plan.ConfiguredRoot)
+	assert.Equal(t, wantProjectDir, plan.CaptureRoot)
 }
 
 // Raw sync builds its providers once and reuses them for every audit, so a
@@ -629,7 +631,8 @@ func TestFreebuffDesktopRawCaptureFindsProjectsAddedAfterStartup(t *testing.T) {
 	added := writeFreebuffDesktopRawCaptureStore(t, root, "proj-c", "thread-c")
 	plans := resolveFreebuffDesktopRawPlans(t, provider)
 	require.Contains(t, plans, "proj-c/desktop-v2.db")
-	assert.Equal(t, root, plans["proj-c/desktop-v2.db"].ConfiguredRoot)
+	// Validation resolves configured roots, so compare the resolved root.
+	assert.Equal(t, canonicalRawCaptureTestPath(t, root), plans["proj-c/desktop-v2.db"].ConfiguredRoot)
 
 	changed, err := RawCaptureSourcesForChangedPath(t.Context(), provider, ChangedPathRequest{
 		Path: added.dbPath, EventKind: "write",
@@ -648,6 +651,8 @@ func TestFreebuffDesktopRawCapturePlanDoesNotListProjects(t *testing.T) {
 	}
 	root := t.TempDir()
 	writeFreebuffDesktopRawCaptureStore(t, root, "proj-a", "thread-a")
+	// Validation resolves configured roots, so compare the resolved root.
+	wantRoot := canonicalRawCaptureTestPath(t, root)
 	provider := newFreebuffDesktopProviderFactory(AgentDef{
 		Type: AgentFreebuffDesktop, IDPrefix: "freebuff-desktop:",
 	}).NewProvider(ProviderConfig{Roots: []string{root}})
@@ -661,5 +666,5 @@ func TestFreebuffDesktopRawCapturePlanDoesNotListProjects(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, supported)
 	assert.Equal(t, "proj-a/desktop-v2.db", plan.SourceKey)
-	assert.Equal(t, root, plan.ConfiguredRoot)
+	assert.Equal(t, wantRoot, plan.ConfiguredRoot)
 }
