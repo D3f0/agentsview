@@ -100,9 +100,11 @@ Run docs validation:
 AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES=1 make docs-check
 ```
 
-Without `AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES=1`, hydration force-fetches
-`origin/docs-assets` and `origin/docs-generated-assets` to avoid stale local
-asset refs.
+Without `AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES=1`, hydration fetches each
+asset branch from `origin` to avoid stale local assets. If `origin` cannot
+supply a branch, hydration tries the canonical AgentsView repository. Set
+`AGENTSVIEW_DOCS_ASSETS_FALLBACK_REMOTE` to use a different fallback. If neither
+remote can supply a required branch, the docs check fails.
 
 ## Updating Generated Screenshots
 
