@@ -671,10 +671,10 @@ func parsePiToolResultMessage(
 	content := gjson.Get(line, "message.content")
 	contentLen := toolResultContentLength(content)
 	status := ""
-	switch gjson.Get(line, "message.isError").Type {
-	case gjson.True:
+	isError := gjson.Get(line, "message.isError").Type
+	if isError == gjson.True {
 		status = "errored"
-	case gjson.False:
+	} else if isError == gjson.False {
 		status = "completed"
 	}
 
