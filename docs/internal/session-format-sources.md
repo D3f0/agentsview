@@ -2616,6 +2616,12 @@ schemas keep their existing ordering behavior.
   ingest fixtures. Text blocks retain quoted markers, thinking blocks populate
   `thinking_text`, and tool calls retain their separate inputs and results.
   OMP, OMO, Prime Agent, and StepCode share this parser.
+- **Tool results:** Reverified 2026-12-18 against the pinned session format
+  below. A `toolResult` message links to an assistant `toolCall` through
+  `toolCallId`. Agentsview stores paired results as events on the call, not
+  as separate chat messages. An explicit `isError` supplies the event status;
+  older results without it have no explicit status. Data version 147 reparses
+  readable Pi-family sources in place to recover these events.
 - **Format:** A tree-structured JSONL log with a session header and entries
   connected by `id` and `parentId`.
 - **Evidence:** `source`.

@@ -8,6 +8,7 @@ repo_root="$(cd "$docs_root/.." && pwd)"
 static_branch="${AGENTSVIEW_DOCS_ASSETS_BRANCH:-docs-assets}"
 generated_branch="${AGENTSVIEW_DOCS_GENERATED_ASSETS_BRANCH:-docs-generated-assets}"
 use_local_branches="${AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES:-false}"
+fallback_remote="${AGENTSVIEW_DOCS_ASSETS_FALLBACK_REMOTE:-https://github.com/kenn-io/agentsview.git}"
 
 static_target="$docs_root/assets/static"
 generated_target="$docs_root/assets/generated"
@@ -139,8 +140,17 @@ in_git_worktree() {
   git -C "$repo_root" rev-parse --is-inside-work-tree >/dev/null 2>&1
 }
 
+fetch_asset_branch() {
+  local remote="$1"
+  local branch="$2"
+
+  git -C "$repo_root" fetch --force --depth=1 --no-tags \
+    "$remote" "+refs/heads/$branch:refs/remotes/origin/$branch" >/dev/null
+}
+
 resolve_asset_ref() {
   local branch="$1"
+  local origin_error
 
   if [[ "$use_local_branches" == "1" || "$use_local_branches" == "true" ]]; then
     if git -C "$repo_root" rev-parse --verify --quiet "$branch" >/dev/null; then
@@ -149,10 +159,14 @@ resolve_asset_ref() {
     fi
   fi
 
-  if ! git -C "$repo_root" fetch --force --depth=1 origin \
-    "+refs/heads/$branch:refs/remotes/origin/$branch" >/dev/null; then
-    printf 'docs assets not hydrated: failed to fetch origin/%s\n' "$branch" >&2
-    return 1
+  if ! origin_error="$(fetch_asset_branch origin "$branch" 2>&1)"; then
+    printf 'docs assets: origin could not supply %s; trying %s\n' \
+      "$branch" "$fallback_remote" >&2
+    if ! fetch_asset_branch "$fallback_remote" "$branch"; then
+      printf '%s\ndocs assets not hydrated: failed to fetch %s from origin and %s\n' \
+        "$origin_error" "$branch" "$fallback_remote" >&2
+      return 1
+    fi
   fi
 
   if git -C "$repo_root" rev-parse --verify --quiet "origin/$branch" >/dev/null; then
