@@ -620,7 +620,8 @@ func TestCodexLabeledForkResolvesAndCapturesParent(t *testing.T) {
 	for _, entry := range plan.Entries {
 		paths = append(paths, entry.LocalPath)
 	}
-	assert.Contains(t, paths, parent)
+	// Validation resolves entry paths, so compare the resolved parent.
+	assert.Contains(t, paths, canonicalRawCaptureTestPath(t, parent))
 }
 
 func BenchmarkCodexForkParentDatedDirectories(b *testing.B) {
