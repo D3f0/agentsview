@@ -82,6 +82,70 @@ func TestHydrateAssetsForceFetchesRemoteAssetBranches(t *testing.T) {
 	))
 }
 
+func TestHydrateAssetsFallsBackWhenForkLacksAssetBranches(t *testing.T) {
+	// PR #4's hydration repair must also supply both asset trees on main.
+	root := t.TempDir()
+	origin := filepath.Join(root, "fork.git")
+	fallback := filepath.Join(root, "canonical.git")
+	repo := filepath.Join(root, "checkout")
+	git(t, root, "init", "--bare", origin)
+	git(t, root, "init", "--bare", fallback)
+	git(t, root, "init", repo)
+	git(t, repo, "remote", "add", "origin", origin)
+
+	static := filepath.Join(root, "static")
+	writeStaticAssets(t, static, "canonical static")
+	updateBareBranch(t, fallback, "docs-assets", commitBareAssetTree(
+		t, fallback, static, "canonical static assets",
+	))
+
+	generated := filepath.Join(root, "generated")
+	writeGeneratedAssets(t, generated, "canonical generated")
+	updateBareBranch(t, fallback, "docs-generated-assets", commitBareAssetTree(
+		t, fallback, generated, "canonical generated assets",
+	))
+
+	script := installScript(t, repo, filepath.Join("docs", "assets", "hydrate-assets.sh"))
+	output, err := runBash(t, repo, hydrationEnv(fallback), script)
+	require.NoError(t, err, string(output))
+
+	logo, err := os.ReadFile(filepath.Join(repo, "docs", "assets", "static", "og-image.png"))
+	require.NoError(t, err)
+	assert.Equal(t, "canonical static", strings.TrimRight(string(logo), "\r\n"))
+
+	screenshot, err := os.ReadFile(filepath.Join(
+		repo, "docs", "assets", "generated", "screenshots", "dashboard.png",
+	))
+	require.NoError(t, err)
+	assert.Equal(t, "canonical generated", strings.TrimRight(string(screenshot), "\r\n"))
+}
+
+func TestHydrateAssetsFailsWhenNeitherRemoteHasRequiredBranch(t *testing.T) {
+	// Fork CI must report a genuine asset failure rather than skip the build.
+	root := t.TempDir()
+	origin := filepath.Join(root, "fork.git")
+	fallback := filepath.Join(root, "canonical.git")
+	repo := filepath.Join(root, "checkout")
+	git(t, root, "init", "--bare", origin)
+	git(t, root, "init", "--bare", fallback)
+	git(t, root, "init", repo)
+	git(t, repo, "remote", "add", "origin", origin)
+
+	script := installScript(t, repo, filepath.Join("docs", "assets", "hydrate-assets.sh"))
+	output, err := runBash(t, repo, hydrationEnv(fallback), script)
+	require.Error(t, err, string(output))
+	assert.Contains(t, string(output), "failed to fetch docs-assets from origin and "+fallback)
+}
+
+func hydrationEnv(fallback string) []string {
+	return append(envWithout(
+		"AGENTSVIEW_DOCS_ASSETS_BRANCH",
+		"AGENTSVIEW_DOCS_GENERATED_ASSETS_BRANCH",
+		"AGENTSVIEW_DOCS_USE_LOCAL_ASSET_BRANCHES",
+		"AGENTSVIEW_DOCS_ASSETS_FALLBACK_REMOTE",
+	), "AGENTSVIEW_DOCS_ASSETS_FALLBACK_REMOTE="+fallback)
+}
+
 func TestAssetPublishersRejectUnexpectedFiles(t *testing.T) {
 	cases := []struct {
 		name      string
