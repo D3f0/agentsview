@@ -604,7 +604,8 @@ CREATE INDEX IF NOT EXISTS idx_provider_freshness_updated_at
 // (144: reconcile Hermes and Augure Desktop model usage in place.)
 // (145: restore Claude-format channel messages in place, retaining retry identities.)
 // (146: retain explicit dialogue classification for visible conversation exports.)
-const dataVersion = 146
+// (147: reparse Pi-family sources in place to store paired tool result events.)
+const dataVersion = 147
 
 const archiveOnlyVersionBase = 1 << 20
 

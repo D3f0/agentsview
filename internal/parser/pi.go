@@ -662,14 +662,22 @@ func applyPiUsage(pm *ParsedMessage, usage gjson.Result) {
 		cacheReadField.Exists() || cacheWriteField.Exists()
 }
 
-// parsePiToolResultMessage parses a message entry with role="toolResult".
-// Returns nil if the entry is malformed.
+// parsePiToolResultMessage emits a carrier so ingest can store the result on
+// its tool call without adding a user message to the transcript.
 func parsePiToolResultMessage(
 	line string, ordinal int, sourceUUID, sourceParentUUID string,
 ) *ParsedMessage {
 	toolUseID := gjson.Get(line, "message.toolCallId").Str
 	content := gjson.Get(line, "message.content")
 	contentLen := toolResultContentLength(content)
+	status := ""
+	switch gjson.Get(line, "message.isError").Type {
+	case gjson.True:
+		status = "errored"
+	case gjson.False:
+		status = "completed"
+	case gjson.Null, gjson.Number, gjson.String, gjson.JSON:
+	}
 
 	ts := piTimestamp(line)
 
@@ -683,6 +691,8 @@ func parsePiToolResultMessage(
 		ToolResults: []ParsedToolResult{
 			{
 				ToolUseID:     toolUseID,
+				Source:        "tool_result",
+				Status:        status,
 				ContentLength: contentLen,
 				ContentRaw:    content.Raw,
 			},
