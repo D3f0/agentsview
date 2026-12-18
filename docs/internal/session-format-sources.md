@@ -2618,8 +2618,8 @@ schemas keep their existing ordering behavior.
   OMP, OMO, Prime Agent, and StepCode share this parser.
 - **Tool results:** Reverified 2026-12-18 against the pinned session format
   below. A `toolResult` message links to an assistant `toolCall` through
-  `toolCallId`. Agentsview stores paired results as events on the call, not
-  as separate chat messages. An explicit `isError` supplies the event status;
+  `toolCallId`. Agentsview stores paired results as events on the call, not as
+  separate chat messages. An explicit `isError` supplies the event status;
   older results without it have no explicit status. Data version 147 reparses
   readable Pi-family sources in place to recover these events.
 - **Format:** A tree-structured JSONL log with a session header and entries
@@ -2982,11 +2982,10 @@ schemas keep their existing ordering behavior.
   job control: they carry no transcript content, they are not surface events,
   and the upstream type notes state that collecting model output from them is
   not required. They are in the known-event inventory and are ignored when a
-  session is rebuilt. Session IDs are arbitrary
-  non-empty strings and are injectively encoded before use as a directory
-  name. A sessions root belongs to one physical encoding; the upstream backend
-  rejects an opposite-suffix artifact rather than providing mixed-root
-  fallback or migration.
+  session is rebuilt. Session IDs are arbitrary non-empty strings and are
+  injectively encoded before use as a directory name. A sessions root belongs
+  to one physical encoding; the upstream backend rejects an opposite-suffix
+  artifact rather than providing mixed-root fallback or migration.
 
 - **Evidence:** `source`.
 
