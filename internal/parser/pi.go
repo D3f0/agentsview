@@ -208,6 +208,32 @@ func parsePiLikeSessionContext(
 				}
 				ordinal++
 
+			case "system":
+				// Infinitary stores the crewmate's brief as a producer system
+				// message, and its role contract keeps that row. No other Pi-family
+				// producer writes one, so their output stays as it was.
+				sourceParentUUID := resolveVisibleAncestor(parentID)
+				if agent == AgentInfinitary {
+					if text := piMessageText(line); text != "" {
+						messages = append(messages, ParsedMessage{
+							Ordinal:          ordinal,
+							Role:             RoleSystem,
+							SourceType:       "system",
+							SourceUUID:       entryID,
+							SourceParentUUID: sourceParentUUID,
+							Content:          text,
+							Timestamp:        piTimestamp(line),
+							IsSystem:         true,
+							ContentLength:    len(text),
+						})
+						sourceParentUUID = entryID
+						ordinal++
+					}
+				}
+				if entryID != "" {
+					visibleAncestorByID[entryID] = sourceParentUUID
+				}
+
 			default:
 				if entryID != "" {
 					visibleAncestorByID[entryID] = resolveVisibleAncestor(
@@ -309,6 +335,13 @@ func parsePiLikeSessionContext(
 
 	// V1 fallback: derive session ID from filename.
 	if isV1 || sessionID == "" {
+		sessionID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	}
+
+	// Infinitary records a conversation under its transcript's filename stem,
+	// the ID its own task history keeps. The header UUID ends that stem, so a
+	// raw-UUID lookup still resolves.
+	if agent == AgentInfinitary {
 		sessionID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	}
 
@@ -415,9 +448,9 @@ var piSkillExpansionRE = regexp.MustCompile(
 		`((?s:.*?))\n</skill>(?:\n\n((?s:.+)))?$`,
 )
 
-// piUserText returns the text of a user message entry. Array content
+// piMessageText returns the text of a message entry. Array content
 // joins its non-empty text blocks with newlines.
-func piUserText(line string) string {
+func piMessageText(line string) string {
 	content := gjson.Get(line, "message.content")
 	if content.Type == gjson.String {
 		return content.Str
@@ -445,7 +478,7 @@ func piUserText(line string) string {
 func parsePiUserMessages(
 	line string, ordinal int, sourceUUID, sourceParentUUID string,
 ) []ParsedMessage {
-	text := piUserText(line)
+	text := piMessageText(line)
 	m := piSkillExpansionRE.FindStringSubmatch(text)
 	if m == nil {
 		return []ParsedMessage{

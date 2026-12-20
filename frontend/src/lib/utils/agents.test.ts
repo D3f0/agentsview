@@ -9,6 +9,11 @@ import {
 } from "./agents.js";
 
 describe("agentColor", () => {
+  it("distinguishes Infinitary and Bob sessions by accent", () => {
+    expect(agentColor("infinitary")).toBe("var(--accent-violet)");
+    expect(agentColor("bob")).toBe("var(--accent-blue)");
+  });
+
   it("falls back to blue for unknown agents", () => {
     expect(agentColor("unknown")).toBe("var(--accent-blue)");
     expect(agentColor("")).toBe("var(--accent-blue)");

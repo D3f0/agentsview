@@ -372,6 +372,12 @@ func TestAgentByPrefix(t *testing.T) {
 			true,
 		},
 		{
+			"infinitary prefix",
+			"infinitary:2026-02-11T04-22-09-517Z_example",
+			AgentInfinitary,
+			true,
+		},
+		{
 			"devin prefix",
 			"devin:session-id",
 			AgentDevin,

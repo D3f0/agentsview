@@ -55,6 +55,7 @@ const (
 	AgentOMO            AgentType = "omo"
 	AgentStepCode       AgentType = "stepcode"
 	AgentDirectAPI      AgentType = "direct-api"
+	AgentInfinitary     AgentType = "infinitary"
 	AgentQwen           AgentType = "qwen"
 	AgentCommandCode    AgentType = "commandcode"
 	AgentDeepSeekTUI    AgentType = "deepseek-tui"
@@ -687,6 +688,30 @@ var Registry = []AgentDef{
 		DefaultDirs: []string{".agentsview/direct-api"},
 		IDPrefix:    "direct-api:",
 		FileBased:   true,
+	},
+	{
+		// Infinitary runs a Pi-family agent loop, so its task transcripts are
+		// Pi v3 JSONL. Each crewmate nests one transcript per task under
+		// <crewmate-id>/sessions/, the first mate keeps its turns in a sibling
+		// sessions root, and crewmate folders also hold staged skill files that
+		// are not transcripts.
+		Type:        AgentInfinitary,
+		DisplayName: "Infinitary",
+		EnvVar:      "INFINITARY_DIR",
+		ConfigKey:   "infinitary_dirs",
+		DefaultDirs: []string{
+			// macOS
+			"Library/Application Support/infinitary/crewmates",
+			"Library/Application Support/infinitary/firstmate/sessions",
+			// Linux
+			".config/infinitary/crewmates",
+			".config/infinitary/firstmate/sessions",
+			// Windows
+			"AppData/Roaming/infinitary/crewmates",
+			"AppData/Roaming/infinitary/firstmate/sessions",
+		},
+		IDPrefix:  "infinitary:",
+		FileBased: true,
 	},
 	{
 		Type:        AgentQwen,
