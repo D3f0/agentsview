@@ -202,6 +202,19 @@ func parsePiLikeSessionContext(
 				if msg == nil {
 					continue
 				}
+				if agent == AgentInfinitary {
+					// The release base leaves Pi-family results unclassified. Keep
+					// Infinitary's explicit outcome without changing existing rows.
+					result := &msg.ToolResults[0]
+					result.Source = "tool_result"
+					switch gjson.Get(line, "message.isError").Type {
+					case gjson.True:
+						result.Status = "errored"
+					case gjson.False:
+						result.Status = "completed"
+					case gjson.Null, gjson.Number, gjson.String, gjson.JSON:
+					}
+				}
 				messages = append(messages, *msg)
 				if entryID != "" {
 					visibleAncestorByID[entryID] = sourceParentUUID

@@ -4387,7 +4387,8 @@ schemas keep their existing ordering behavior.
 - **Usage and cost:** Pi-family usage persists input, output, cache-read and
   cache-write tokens with a model. Agentsview derives monetary cost from the
   catalog; custom provider model strings may not resolve there, and token
-  counts stay exact.
+  counts stay exact. A tool result’s explicit `isError` records whether its
+  paired call completed or errored.
 
 - **Agentsview:** Infinitary reuses the Pi-family provider in
   `internal/parser/pi.go` and `internal/parser/pi_provider.go`; no separate

@@ -157,6 +157,7 @@ func TestInfinitaryProviderDiscoversCrewmateAndFirstMateStores(t *testing.T) {
 	require.NotNil(t, toolResult, "tool result message")
 	require.Len(t, toolResult.ToolResults, 1)
 	assert.Equal(t, "call-1", toolResult.ToolResults[0].ToolUseID)
+	assert.Equal(t, "completed", toolResult.ToolResults[0].Status)
 	assert.Contains(t, DecodeContent(toolResult.ToolResults[0].ContentRaw),
 		"2026-02-11T04-22-09-517Z_0199e4c2.jsonl")
 
