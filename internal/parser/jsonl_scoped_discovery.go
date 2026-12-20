@@ -131,26 +131,41 @@ func (s JSONLSourceSet) discoverPathEach(
 	return nil
 }
 
+// pathBelowRootLinkFree reports whether every folder between root and path is a
+// real folder. Discovery refuses to walk a linked folder, so a path handed in
+// later, changed or stored, answers the same way here: one reached through a
+// link is not a source this set reads.
+func (s JSONLSourceSet) pathBelowRootLinkFree(
+	ctx context.Context, root, path string,
+) (bool, error) {
+	if s.options.FollowSymlinkDirs {
+		return true, nil
+	}
+	for parent := filepath.Dir(path); !samePath(root, parent) && pathUnderRoot(root, parent); parent = filepath.Dir(parent) {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		info, err := os.Lstat(parent)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 func (s JSONLSourceSet) scopedPathInfo(ctx context.Context, root, path string) (os.FileInfo, error) {
 	if samePath(root, path) {
 		return os.Stat(path)
 	}
-	if !s.options.FollowSymlinkDirs {
-		for parent := filepath.Dir(path); !samePath(root, parent) && pathUnderRoot(root, parent); parent = filepath.Dir(parent) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			info, err := os.Lstat(parent)
-			if os.IsNotExist(err) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			if info.Mode()&os.ModeSymlink != 0 {
-				return nil, nil
-			}
-		}
+	linkFree, err := s.pathBelowRootLinkFree(ctx, root, path)
+	if err != nil || !linkFree {
+		return nil, err
 	}
 	info, err := os.Lstat(path)
 	if err != nil || info.Mode()&os.ModeSymlink == 0 {
