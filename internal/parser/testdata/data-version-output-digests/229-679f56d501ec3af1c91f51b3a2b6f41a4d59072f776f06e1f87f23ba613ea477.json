@@ -1,0 +1,9 @@
+{
+  "version": 229,
+  "digest": "679f56d501ec3af1c91f51b3a2b6f41a4d59072f776f06e1f87f23ba613ea477",
+  "providers": {
+    "infinitary": {
+      "crewmates/example/sessions/2026-02-11T04-22-09-517Z_0199e4c2-1111-2222-3333-444455556666.jsonl": "cd6b719f6806925934699829a7d474c6e64c57453ed7a751a6860a7c462923b5"
+    }
+  }
+}

@@ -1397,7 +1397,7 @@ func providerFactoryForDef(def AgentDef) ProviderFactory {
 		return newOpenCodeProviderFactory(def)
 	case AgentOpenCodeReview:
 		return newOpenCodeReviewProviderFactory(def)
-	case AgentOMP, AgentOMO, AgentStepCode, AgentDirectAPI:
+	case AgentOMP, AgentOMO, AgentStepCode, AgentDirectAPI, AgentInfinitary:
 		return newPiProviderFactory(def)
 	case AgentOpenClaw:
 		return newOpenClawProviderFactory(def)
