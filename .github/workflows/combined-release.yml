@@ -235,7 +235,7 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import hashlib, json, os, subprocess, tarfile, tempfile, time, urllib.request, venv, zipfile
+          import hashlib, json, os, subprocess, tarfile, tempfile, time, urllib.parse, urllib.request, venv, zipfile
           from pathlib import Path
           smoke = Path(os.environ['RUNNER_TEMP']) / 'combined-wheel-smoke'
           venv.create(smoke, with_pip=True)
@@ -294,11 +294,16 @@ jobs:
                           settings = json.load(response)
                       providers = {entry['id']: entry['display_name'] for entry in settings['session_providers']}
                       assert providers.get('bob') == 'Bob' and providers.get('infinitary') == 'Infinitary', providers
-                      with urllib.request.urlopen('http://127.0.0.1:17439/api/v1/sessions?limit=100', timeout=5) as response:
+                      expected_ids = {
+                          'bob:session-snapshot-a',
+                          'infinitary:2026-02-11T04-22-09-517Z_0199e4c2-1111-2222-3333-444455556666',
+                      }
+                      # The discovery list hides one-shot fixtures; exact selection checks archived rows.
+                      query = urllib.parse.urlencode({'ids': ','.join(sorted(expected_ids))})
+                      with urllib.request.urlopen('http://127.0.0.1:17439/api/v1/sessions?' + query, timeout=5) as response:
                           sessions = json.load(response)['sessions']
                       ids = {session['id'] for session in sessions}
-                      assert 'bob:session-snapshot-a' in ids, ids
-                      assert 'infinitary:2026-02-11T04-22-09-517Z_0199e4c2-1111-2222-3333-444455556666' in ids, ids
+                      assert ids == expected_ids, {'missing': sorted(expected_ids - ids), 'unexpected': sorted(ids - expected_ids)}
                       print(json.dumps({'version': info, 'providers': ['Bob', 'Infinitary'], 'session_ids': sorted(ids)}))
                       return expected
                   finally:

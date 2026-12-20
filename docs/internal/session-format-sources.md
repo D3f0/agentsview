@@ -4374,7 +4374,7 @@ schemas keep their existing ordering behavior.
 
 - **Upstream:** None public. Infinitary reuses the Pi v3 session format
   documented under Pi above. The application source packaged with Infinitary
-  0.8.19 was rechecked 2026-12-20: `src/core/observe/transcript.ts` reads each
+  0.8.19 was checked 2026-12-20: `src/core/observe/transcript.ts` reads each
   task transcript as Pi session JSONL, `src/core/pi/piEvents.ts` maps the same
   event and usage fields, and `src/shared/userDataFolders.ts` names the
   Electron userData folder `infinitary`, which places the store under

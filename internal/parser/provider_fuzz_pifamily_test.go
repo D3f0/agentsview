@@ -29,6 +29,14 @@ func init() {
 			seeds: providerFuzzPiSeeds,
 		})
 	}
+	const infinitarySession = "crewmates/example/sessions/2026-02-11T04-22-09-517Z_0199e4c2-1111-2222-3333-444455556666.jsonl"
+	registerProviderFuzzTarget(providerFuzzTarget{
+		agent: AgentInfinitary,
+		path:  infinitarySession,
+		seeds: []providerFuzzSeed{
+			{file: "data-version-corpus/infinitary/" + infinitarySession, want: "Inspect fixture.txt"},
+		},
+	})
 	// OMP requires at least one project directory level.
 	registerProviderFuzzTarget(providerFuzzTarget{
 		agent: AgentOMP,
@@ -249,6 +257,8 @@ func FuzzProviderOMO(f *testing.F) { fuzzProvider(f, AgentOMO) }
 func FuzzProviderStepCode(f *testing.F) { fuzzProvider(f, AgentStepCode) }
 
 func FuzzProviderDirectAPI(f *testing.F) { fuzzProvider(f, AgentDirectAPI) }
+
+func FuzzProviderInfinitary(f *testing.F) { fuzzProvider(f, AgentInfinitary) }
 
 func FuzzProviderFx(f *testing.F) { fuzzProvider(f, AgentFx) }
 
